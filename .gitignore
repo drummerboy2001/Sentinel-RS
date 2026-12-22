@@ -1,0 +1,229 @@
+/target
+# ==========================================
+# SENTINEL-RS - GITIGNORE
+# Rust / macOS / Ollama / Docker / Security
+# ==========================================
+
+# ------------------------------------------
+# RUST / CARGO
+# ------------------------------------------
+
+/target/
+/debug/
+/release/
+**/*.rs.bk
+*.pdb
+Cargo.lock.bak
+
+# Cargo local configuration
+.cargo/config
+.cargo/config.toml
+
+# ------------------------------------------
+# IDE / EDITORS
+# ------------------------------------------
+
+.idea/
+.vscode/
+*.swp
+*.swo
+*.swn
+*~
+.project
+.classpath
+.settings/
+
+# Rust Analyzer
+rust-project.json
+
+# ------------------------------------------
+# MACOS
+# ------------------------------------------
+
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+.fseventsd
+.VolumeIcon.icns
+.AppleDB
+.AppleDesktop
+Network Trash Folder
+Temporary Items
+.apdisk
+
+# ------------------------------------------
+# ENVIRONMENT / SECRETS
+# ------------------------------------------
+
+.env
+.env.*
+!.env.example
+!.env.template
+
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.der
+*.keystore
+*.jks
+
+secrets/
+private/
+credentials/
+*.secret
+*.token
+
+# SSH
+id_rsa
+id_ed25519
+id_ecdsa
+*.pub
+
+# ------------------------------------------
+# LOGS / DEBUG
+# ------------------------------------------
+
+*.log
+logs/
+log/
+*.trace
+panic.log
+crash.log
+core
+core.*
+
+# ------------------------------------------
+# DATABASES
+# ------------------------------------------
+
+*.db
+*.sqlite
+*.sqlite3
+*.db-shm
+*.db-wal
+*.sqlite-shm
+*.sqlite-wal
+
+# Keep migrations and database schemas
+!migrations/
+!**/schema.sql
+
+# ------------------------------------------
+# PENTEST / SECURITY REPORTS
+# ------------------------------------------
+
+reports/
+artifacts/
+evidence/
+screenshots/
+captures/
+pcaps/
+*.pcap
+*.pcapng
+
+# Scanner outputs
+zap-report*
+nuclei-report*
+nmap-report*
+burp-report*
+nikto-report*
+
+# Raw scan results
+scan-results/
+scan-output/
+raw-results/
+
+# ------------------------------------------
+# OLLAMA / AI
+# ------------------------------------------
+
+.ollama/
+ollama-data/
+models/
+*.gguf
+*.safetensors
+*.bin
+
+# AI caches
+.cache/
+hf_cache/
+transformers_cache/
+
+# ------------------------------------------
+# DOCKER / RUNTIME
+# ------------------------------------------
+
+docker-data/
+volumes/
+tmp/
+temp/
+*.pid
+*.sock
+
+# ------------------------------------------
+# TESTING / COVERAGE
+# ------------------------------------------
+
+/coverage/
+/lcov.info
+/proptest-regressions/
+*.profraw
+*.profdata
+
+# ------------------------------------------
+# GENERATED DOCUMENTS
+# ------------------------------------------
+
+*.pdf
+*.html.tmp
+*.json.tmp
+*.csv.tmp
+
+# ------------------------------------------
+# BACKUPS
+# ------------------------------------------
+
+*.bak
+*.backup
+*.old
+*.orig
+*.tmp
+*.swp
+*.tar
+*.tar.gz
+*.zip
+*.7z
+
+# ------------------------------------------
+# LOCAL CONFIGURATION
+# ------------------------------------------
+
+config/local.toml
+config/development.toml
+config/production.toml
+config/secrets.toml
+
+# ------------------------------------------
+# GENERATED BINARIES
+# ------------------------------------------
+
+/sentinel
+/sentinel-rs
+*.dylib
+*.so
+*.dll
+*.dSYM/
+
+# ------------------------------------------
+# GIT
+# ------------------------------------------
+
+*.patch
+*.diff
+
