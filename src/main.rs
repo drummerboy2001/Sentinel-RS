@@ -1,17 +1,23 @@
 use anyhow::Result;
 
 use sentinel_rs::analyzer::ai::AiAnalyzer;
+use sentinel_rs::config::AppConfig;
 use sentinel_rs::integrations::ollama::OllamaClient;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    let config = AppConfig::load("config/config.toml")?;
+
     println!("=================================");
     println!("       SENTINEL-RS v0.1.0");
     println!("=================================");
 
     let ollama = OllamaClient::new(
-        "http://127.0.0.1:11434".to_string(),
-        "qwen3.5:4b".to_string(),
+        config.ai.base_url.clone(),
+        config.ai.model.clone(),
+        config.ai.temperature,
+        config.ai.context_size,
+        config.ai.max_tokens,
     )?;
 
     let analyzer = AiAnalyzer::new(ollama);
