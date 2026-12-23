@@ -7,6 +7,9 @@ pub struct OllamaClient {
     client: Client,
     base_url: String,
     model: String,
+    temperature: f32,
+    context_size: u32,
+    max_tokens: u32,
 }
 
 #[derive(Serialize)]
@@ -42,7 +45,13 @@ struct ResponseMessage {
 }
 
 impl OllamaClient {
-    pub fn new(base_url: String, model: String) -> Result<Self> {
+    pub fn new(
+        base_url: String,
+        model: String,
+        temperature: f32,
+        context_size: u32,
+        max_tokens: u32,
+    ) -> Result<Self> {
         let client = Client::builder()
             .timeout(std::time::Duration::from_secs(180))
             .build()?;
@@ -51,6 +60,9 @@ impl OllamaClient {
             client,
             base_url,
             model,
+            temperature,
+            context_size,
+            max_tokens,
         })
     }
 
@@ -72,9 +84,9 @@ impl OllamaClient {
             ],
             stream: false,
             options: ModelOptions {
-                temperature: 0.1,
-                num_ctx: 8192,
-                num_predict: 1500,
+                temperature: self.temperature,
+                num_ctx: self.context_size,
+                num_predict: self.max_tokens,
             },
         };
 
