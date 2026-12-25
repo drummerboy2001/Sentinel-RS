@@ -1,7 +1,9 @@
-use anyhow::{Context, Result};
-use reqwest::{Client, Url};
+use anyhow::{Context, Result, bail};
+use reqwest::{Client, StatusCode, Url};
 use serde::Serialize;
 use std::time::Duration;
+
+use crate::security::scope::ScopeValidator;
 
 #[derive(Debug, Serialize)]
 pub struct HttpScanResult {
@@ -24,62 +26,103 @@ pub struct SecurityHeaders {
 
 pub struct HttpScanner {
     client: Client,
+    scope: ScopeValidator,
 }
 
 impl HttpScanner {
-    pub fn new(timeout_seconds: u64) -> Result<Self> {
+    pub fn new(timeout_seconds: u64, scope: ScopeValidator) -> Result<Self> {
         let client = Client::builder()
             .timeout(Duration::from_secs(timeout_seconds))
-            .redirect(reqwest::redirect::Policy::limited(5))
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .context("Impossible de créer le client HTTP")?;
 
-        Ok(Self { client })
+        Ok(Self { client, scope })
     }
 
     pub async fn scan(&self, target: &str) -> Result<HttpScanResult> {
-        let url = Url::parse(target).context("URL cible invalide")?;
+        self.scope.validate(target)?;
 
-        if !matches!(url.scheme(), "http" | "https") {
-            anyhow::bail!("Seuls HTTP et HTTPS sont autorisés");
-        }
+        let original_url = Url::parse(target)?;
+        let mut current_url = original_url.clone();
 
-        let response = self
-            .client
-            .get(url.clone())
-            .send()
-            .await
-            .context("Échec de la requête HTTP")?;
+        // Maximum de cinq redirections contrôlées.
+        let mut redirects = 0;
+
+        let response = loop {
+            let response = self
+                .client
+                .get(current_url.clone())
+                .send()
+                .await
+                .context("Échec de la requête HTTP")?;
+
+            let status = response.status();
+
+            let is_redirect = matches!(
+                status,
+                StatusCode::MOVED_PERMANENTLY
+                    | StatusCode::FOUND
+                    | StatusCode::SEE_OTHER
+                    | StatusCode::TEMPORARY_REDIRECT
+                    | StatusCode::PERMANENT_REDIRECT
+            );
+
+            if !is_redirect {
+                break response;
+            }
+
+            let location = match response.headers().get(reqwest::header::LOCATION) {
+                Some(value) => value
+                    .to_str()
+                    .context("En-tête Location invalide")?
+                    .to_string(),
+                None => break response,
+            };
+
+            if redirects >= 5 {
+                bail!("Nombre maximal de redirections atteint");
+            }
+
+            let next_url = current_url
+                .join(&location)
+                .context("URL de redirection invalide")?;
+
+            if current_url.scheme() == "https" && next_url.scheme() == "http" {
+                bail!("Redirection HTTPS vers HTTP interdite");
+            }
+
+            self.scope.validate(next_url.as_str())?;
+
+            current_url = next_url;
+            redirects += 1;
+        };
 
         let status = response.status().as_u16();
-
         let final_url = response.url().to_string();
 
-        let headers = response.headers();
-
-        let server = headers
+        let server = response
+            .headers()
             .get("server")
             .and_then(|value| value.to_str().ok())
             .map(String::from);
 
+        let headers = response.headers();
+
         let security_headers = SecurityHeaders {
             strict_transport_security: headers.contains_key("strict-transport-security"),
-
             content_security_policy: headers.contains_key("content-security-policy"),
-
             x_content_type_options: headers.contains_key("x-content-type-options"),
-
             x_frame_options: headers.contains_key("x-frame-options"),
-
             referrer_policy: headers.contains_key("referrer-policy"),
         };
 
         Ok(HttpScanResult {
-            target: url.to_string(),
-            final_url,
+            target: original_url.to_string(),
+            final_url: final_url.clone(),
             status,
             server,
-            https: response.url().scheme() == "https",
+            https: Url::parse(&final_url)?.scheme() == "https",
             security_headers,
         })
     }

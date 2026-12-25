@@ -8,6 +8,7 @@ pub struct AppConfig {
     pub ai: AiConfig,
     pub scanner: ScannerConfig,
     pub security: SecurityConfig,
+    pub scope: ScopeConfig,
 }
 
 #[derive(Debug, Deserialize)]
@@ -35,6 +36,11 @@ pub struct ScannerConfig {
 #[derive(Debug, Deserialize)]
 pub struct SecurityConfig {
     pub passive_mode: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ScopeConfig {
+    pub allowed_hosts: Vec<String>,
 }
 
 impl AppConfig {
