@@ -1,6 +1,10 @@
 use sentinel_rs::security::scope::{is_ip_allowed, ScopeValidator};
 use std::net::IpAddr;
 
+fn test_scope(hosts: Vec<String>) -> ScopeValidator {
+    ScopeValidator::new(hosts, vec![80, 443, 3000, 8000, 8080])
+}
+
 #[test]
 fn allows_authorized_localhost() {
   let scope = ScopeValidator::new(

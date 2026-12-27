@@ -25,6 +25,16 @@ async fn start_mock_server(response: &'static str) -> (String, JoinHandle<()>) {
   (format!("http://{}/", address), server)
 }
 
+fn test_scope(url: &str) -> ScopeValidator {
+    let port = url
+        .parse::<reqwest::Url>()
+        .unwrap()
+        .port_or_known_default()
+        .unwrap();
+
+    ScopeValidator::new(vec!["127.0.0.1".to_string()], vec![port])
+}
+
 #[tokio::test]
 async fn detects_http_security_headers() {
   let response = concat!(
