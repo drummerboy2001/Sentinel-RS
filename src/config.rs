@@ -41,6 +41,7 @@ pub struct SecurityConfig {
 #[derive(Debug, Deserialize)]
 pub struct ScopeConfig {
     pub allowed_hosts: Vec<String>,
+    pub allowed_ports: Vec<u16>,
 }
 
 impl AppConfig {
