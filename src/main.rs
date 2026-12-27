@@ -30,7 +30,10 @@ async fn main() -> Result<()> {
     }
 
     // Initialisation du contrôle de périmètre
-    let scope = ScopeValidator::new(config.scope.allowed_hosts.clone());
+    let scope = ScopeValidator::new(
+        config.scope.allowed_hosts.clone(),
+        config.scope.allowed_ports.clone(),
+    );
 
     // Cible locale de démonstration
     let target = "http://127.0.0.1:8000";
@@ -90,7 +93,7 @@ async fn main() -> Result<()> {
         config.ai.context_size,
         config.ai.max_tokens,
     )
-    .and_then(|ollama| Ok(AiAnalyzer::new(ollama)));
+      .map(AiAnalyzer::new);
 
     match ai_result {
         Ok(analyzer) => match analyzer.analyze(&findings_json).await {

@@ -20,3 +20,4 @@ passive_mode = true
 
 [scope]
 allowed_hosts = ["127.0.0.1", "localhost"]
+allowed_ports = [80, 443, 8000, 8080, 3000]
