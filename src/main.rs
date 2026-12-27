@@ -109,7 +109,7 @@ async fn main() -> Result<()> {
     }
 
     println!("\n=================================");
-    println!("       AUDIT TERMINÉ");
+    println!("       AUDIT TERMINÉ      ");
     println!("=================================");
 
     Ok(())
