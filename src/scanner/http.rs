@@ -5,6 +5,14 @@ use std::time::Duration;
 
 use crate::security::scope::ScopeValidator;
 
+fn validate_redirect_scheme(current_url: &Url, next_url: &Url) -> Result<()> {
+    if current_url.scheme() == "https" && next_url.scheme() == "http" {
+        bail!("Redirection HTTPS vers HTTP interdite");
+    }
+
+    Ok(())
+}
+
 #[derive(Debug, Serialize)]
 pub struct HttpScanResult {
     pub target: String,
@@ -98,9 +106,7 @@ impl HttpScanner {
                 .join(&location)
                 .context("URL de redirection invalide")?;
 
-            if current_url.scheme() == "https" && next_url.scheme() == "http" {
-                bail!("Redirection HTTPS vers HTTP interdite");
-            }
+            validate_redirect_scheme(&current_url, &next_url)?;
 
             self.scope.validate(next_url.as_str())?;
 
@@ -135,5 +141,35 @@ impl HttpScanner {
             https: Url::parse(&final_url)?.scheme() == "https",
             security_headers,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_redirect_scheme;
+    use reqwest::Url;
+
+    #[test]
+    fn rejects_https_to_http_downgrade() {
+        let current = Url::parse("https://example.com/").unwrap();
+        let next = Url::parse("http://example.com/").unwrap();
+
+        let result = validate_redirect_scheme(&current, &next);
+
+        assert!(result.is_err());
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("Redirection HTTPS vers HTTP interdite")
+        );
+    }
+
+    #[test]
+    fn allows_http_to_https_redirect() {
+        let current = Url::parse("http://example.com/").unwrap();
+        let next = Url::parse("https://example.com/").unwrap();
+
+        assert!(validate_redirect_scheme(&current, &next).is_ok());
     }
 }
