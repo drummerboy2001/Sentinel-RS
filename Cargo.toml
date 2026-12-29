@@ -11,3 +11,4 @@ tokio = { version = "1", features = ["full"] }
 toml = "1.2.3"
 url = "2.5.9"
 serde_json = "1.0.157"
+ipnet = "2.12"
