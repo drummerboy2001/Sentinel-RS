@@ -127,3 +127,73 @@ async fn reqwest_uses_pinned_ip_address() {
 
     server.await.unwrap();
 }
+
+#[tokio::test]
+async fn rejects_too_many_redirects() {
+    let response = concat!(
+        "HTTP/1.1 302 Found\r\n",
+        "Location: /\r\n",
+        "Content-Length: 0\r\n",
+        "Connection: close\r\n",
+        "\r\n"
+    );
+
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("Impossible de démarrer le serveur");
+
+    let address = listener.local_addr().unwrap();
+
+    let server = tokio::spawn(async move {
+        for _ in 0..6 {
+            let (mut socket, _) = listener.accept().await.unwrap();
+
+            let mut buffer = [0u8; 1024];
+            let _ = socket.read(&mut buffer).await;
+
+            socket.write_all(response.as_bytes()).await.unwrap();
+        }
+    });
+
+    let url = format!("http://{address}/");
+    let scope = ScopeValidator::new(vec!["127.0.0.1".to_string()], vec![address.port()]);
+
+    let scanner = HttpScanner::new(5, scope).unwrap();
+    let result = scanner.scan(&url).await;
+
+    assert!(result.is_err());
+    assert!(
+        result
+            .unwrap_err()
+            .to_string()
+            .contains("Nombre maximal de redirections atteint")
+    );
+
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn rejects_redirect_to_private_ip() {
+    let response = concat!(
+        "HTTP/1.1 302 Found\r\n",
+        "Location: http://192.168.1.10/\r\n",
+        "Content-Length: 0\r\n",
+        "Connection: close\r\n",
+        "\r\n"
+    );
+
+    let (url, server) = start_mock_server(response).await;
+    let port = Url::parse(&url).unwrap().port().unwrap();
+
+    let scope = ScopeValidator::new(
+        vec!["127.0.0.1".to_string(), "192.168.1.10".to_string()],
+        vec![port, 80],
+    );
+
+    let scanner = HttpScanner::new(5, scope).unwrap();
+    let result = scanner.scan(&url).await;
+
+    assert!(result.is_err());
+
+    server.await.unwrap();
+}
