@@ -995,6 +995,7 @@ name = "sentinel-rs"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "ipnet",
  "reqwest",
  "serde",
  "serde_json",
