@@ -93,7 +93,7 @@ async fn main() -> Result<()> {
         config.ai.context_size,
         config.ai.max_tokens,
     )
-      .map(AiAnalyzer::new);
+    .map(AiAnalyzer::new);
 
     match ai_result {
         Ok(analyzer) => match analyzer.analyze(&findings_json).await {
