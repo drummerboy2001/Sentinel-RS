@@ -4,20 +4,56 @@ use std::collections::HashSet;
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use tokio::net::lookup_host;
 use url::Url;
+use std::future::Future;
+use std::io;
+use std::pin::Pin;
+use std::sync::Arc;
+
+trait DnsResolver: Send + Sync {
+  fn resolve<'a>(
+    &'a self,
+    host: &'a str,
+    port: u16,
+  ) -> Pin<Box<dyn Future<Output = io::Result<Vec<SocketAddr>>> + Send + 'a>>;
+}
+
+struct SystemDnsResolver;
+
+impl DnsResolver for SystemDnsResolver {
+  fn resolve<'a>(
+    &'a self,
+    host: &'a str,
+    port: u16,
+  ) -> Pin<Box<dyn Future<Output = io::Result<Vec<SocketAddr>>> + Send + 'a>> {
+    Box::pin(async move {
+      Ok(lookup_host((host, port)).await?.collect())
+    })
+  }
+}
 
 pub struct ScopeValidator {
   allowed_hosts: HashSet<String>,
   allowed_ports: HashSet<u16>,
+  dns_resolver: Arc<dyn DnsResolver>,
 }
 
 impl ScopeValidator {
   pub fn new(hosts: Vec<String>, ports: Vec<u16>) -> Self {
+    Self::with_resolver(hosts, ports, Arc::new(SystemDnsResolver))
+  }
+
+  fn with_resolver(
+    hosts: Vec<String>,
+    ports: Vec<u16>,
+    dns_resolver: Arc<dyn DnsResolver>,
+  ) -> Self {
     Self {
       allowed_hosts: hosts
         .into_iter()
         .map(|host| host.trim().to_lowercase())
         .collect(),
       allowed_ports: ports.into_iter().collect(),
+      dns_resolver,
     }
   }
 
@@ -65,10 +101,11 @@ impl ScopeValidator {
       .port_or_known_default()
       .ok_or_else(|| anyhow::anyhow!("Port impossible à déterminer"))?;
 
-    let addresses: Vec<SocketAddr> = lookup_host((host, port))
+    let addresses = self
+      .dns_resolver
+      .resolve(host, port)
       .await
-      .context("Échec de la résolution DNS")?
-      .collect();
+      .context("Échec de la résolution DNS")?;
 
     validate_resolved_addresses(addresses, host)
   }
@@ -285,5 +322,136 @@ mod tests {
         "Adresse NAT64 interdite acceptée : {ip}"
       );
     }
+  }
+}
+
+#[cfg(test)]
+mod dns_rebinding_tests {
+  use super::{DnsResolver, ScopeValidator};
+  use std::collections::VecDeque;
+  use std::future::Future;
+  use std::io;
+  use std::net::SocketAddr;
+  use std::pin::Pin;
+  use std::sync::{Arc, Mutex};
+  use crate::scanner::http::HttpScanner;
+  use tokio::io::{AsyncReadExt, AsyncWriteExt};
+  use tokio::net::TcpListener;
+
+  struct SequenceDnsResolver {
+    responses: Mutex<VecDeque<Vec<SocketAddr>>>,
+  }
+
+  impl SequenceDnsResolver {
+    fn new(responses: Vec<Vec<SocketAddr>>) -> Self {
+      Self {
+        responses: Mutex::new(responses.into()),
+      }
+    }
+  }
+
+  impl DnsResolver for SequenceDnsResolver {
+    fn resolve<'a>(
+      &'a self,
+      _host: &'a str,
+      _port: u16,
+    ) -> Pin<Box<dyn Future<Output = io::Result<Vec<SocketAddr>>> + Send + 'a>> {
+      Box::pin(async move {
+        self.responses
+          .lock()
+          .unwrap()
+          .pop_front()
+          .ok_or_else(|| io::Error::other("Plus de réponses DNS disponibles"))
+      })
+    }
+  }
+
+  #[tokio::test]
+  async fn rejects_dns_rebinding_to_private_ip() {
+    let resolver = Arc::new(SequenceDnsResolver::new(vec![
+      vec!["8.8.8.8:80".parse().unwrap()],
+      vec!["192.168.1.10:80".parse().unwrap()],
+    ]));
+
+    let validator = ScopeValidator::with_resolver(
+      vec!["example.com".to_string()],
+      vec![80],
+      resolver,
+    );
+
+    // Première résolution : adresse publique autorisée.
+    let first = validator
+      .resolve_and_validate("http://example.com")
+      .await
+      .unwrap();
+
+    assert_eq!(first[0].ip().to_string(), "8.8.8.8");
+
+    // Deuxième résolution : adresse privée interdite.
+    let second = validator
+      .resolve_and_validate("http://example.com")
+      .await;
+
+    assert!(second.is_err());
+
+    let error = second.unwrap_err().to_string();
+    assert!(error.contains("192.168.1.10"));
+  }
+
+  #[tokio::test]
+  async fn http_scanner_rejects_dns_rebinding_during_redirect() {
+    let listener = TcpListener::bind("127.0.0.1:0")
+      .await
+      .unwrap();
+
+    let address = listener.local_addr().unwrap();
+
+    let server = tokio::spawn(async move {
+      let (mut socket, _) = listener.accept().await.unwrap();
+
+      let mut buffer = [0u8; 1024];
+      let _ = socket.read(&mut buffer).await;
+
+      let response = concat!(
+      "HTTP/1.1 302 Found\r\n",
+      "Location: /\r\n",
+      "Content-Length: 0\r\n",
+      "Connection: close\r\n",
+      "\r\n"
+      );
+
+      socket.write_all(response.as_bytes()).await.unwrap();
+    });
+
+    let resolver = Arc::new(SequenceDnsResolver::new(vec![
+      vec![address],
+      vec![SocketAddr::new(
+        "192.168.1.10".parse().unwrap(),
+        address.port(),
+      )],
+    ]));
+
+    let validator = ScopeValidator::with_resolver(
+      vec!["localhost".to_string()],
+      vec![address.port()],
+      resolver,
+    );
+
+    let scanner = HttpScanner::new(5, validator).unwrap();
+
+    let url = format!("http://localhost:{}/", address.port());
+
+    let result = scanner.scan(&url).await;
+
+    assert!(result.is_err());
+
+    let error = result.unwrap_err().to_string();
+
+    assert!(
+      error.contains("192.168.1.10"),
+      "Erreur inattendue : {error}"
+    );
+
+    server.await.unwrap();
   }
 }
